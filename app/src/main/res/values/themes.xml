@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.ThrissurGold" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFBF3</item>
+    </style>
+</resources>
