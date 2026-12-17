@@ -45,4 +45,20 @@ class AnalyticsTest {
         assertEquals(1, s.history.size)
         assertEquals(12000.5, s.history[0].r24, 0.001)
     }
+
+    @Test fun rsiExtremes() {
+        assertEquals(100.0, Analytics.rsi(rising)!!, 0.001)
+        assertEquals(0.0, Analytics.rsi(rising.reversed())!!, 0.001)
+    }
+
+    @Test fun signalHasThreeReasonsAndMatchesScore() {
+        for (series in listOf(rising, rising.reversed(), List(40) { 100.0 })) {
+            val s = Analytics.signal(series)
+            assertEquals(3, s.reasons.size)
+            assertEquals(s.reasons.sumOf { it.score }, s.score)
+            val expected = if (s.score >= 2) Action.BUY else if (s.score <= -2) Action.SELL else Action.HOLD
+            assertEquals(expected, s.action)
+        }
+        assertEquals(Action.HOLD, Analytics.signal(List(40) { 100.0 }).action)
+    }
 }

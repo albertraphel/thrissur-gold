@@ -16,6 +16,12 @@ data class Snapshot(
 
 data class Forecast(val day: Int, val value: Double, val low: Double, val high: Double)
 
+enum class Action { BUY, HOLD, SELL }
+
+data class Reason(val text: String, val score: Int)
+
+data class Signal(val action: Action, val score: Int, val reasons: List<Reason>)
+
 /** kind: -1 support, 0 pivot, 1 resistance */
 data class Level(val name: String, val value: Double, val kind: Int)
 
@@ -86,5 +92,57 @@ object Analytics {
             diff < -0.003 -> "Bearish"
             else -> "Sideways"
         }
+    }
+
+    /** Relative strength index (0-100). Below ~30 = fell fast, above ~70 = rose fast. */
+    fun rsi(values: List<Double>, period: Int = 14): Double? {
+        if (values.size < period + 1) return null
+        val d = values.takeLast(period + 1).zipWithNext { a, b -> b - a }
+        val gain = d.filter { it > 0 }.sum() / period
+        val loss = -d.filter { it < 0 }.sum() / period
+        return if (loss == 0.0) 100.0 else 100 - 100 / (1 + gain / loss)
+    }
+
+    /**
+     * Simple, explainable signal from three checks (each -1, 0 or +1):
+     * where the price sits in the last 30 days, how fast it moved lately (RSI), and the 7-day estimate.
+     * Total >= 2 -> BUY, <= -2 -> SELL, otherwise HOLD.
+     */
+    fun signal(values: List<Double>): Signal {
+        val w = values.takeLast(30)
+        if (w.size < 15) return Signal(Action.HOLD, 0, listOf(Reason("Not enough price history yet", 0)))
+        val reasons = mutableListOf<Reason>()
+
+        val lo = w.min()
+        val hi = w.max()
+        val pos = if (hi > lo) (w.last() - lo) / (hi - lo) else 0.5
+        reasons += when {
+            pos <= 0.33 -> Reason("Price is low compared to the last month", 1)
+            pos >= 0.67 -> Reason("Price is high compared to the last month", -1)
+            else -> Reason("Price is in the middle of last month's range", 0)
+        }
+
+        val r = rsi(values)
+        reasons += when {
+            r != null && r < 35 -> Reason("Price fell quickly in the last 2 weeks, it may bounce back", 1)
+            r != null && r > 65 -> Reason("Price rose quickly in the last 2 weeks, it may cool down", -1)
+            else -> Reason("Price moved steadily in the last 2 weeks", 0)
+        }
+
+        val fc = forecast(values, 7)
+        val change = if (fc.isEmpty()) 0.0 else (fc.last().value - values.last()) / values.last()
+        reasons += when {
+            change > 0.01 -> Reason("Our estimate: price may go up next week", 1)
+            change < -0.01 -> Reason("Our estimate: price may go down next week", -1)
+            else -> Reason("Our estimate: price may stay about the same next week", 0)
+        }
+
+        val total = reasons.sumOf { it.score }
+        val action = when {
+            total >= 2 -> Action.BUY
+            total <= -2 -> Action.SELL
+            else -> Action.HOLD
+        }
+        return Signal(action, total, reasons)
     }
 }
