@@ -12,7 +12,8 @@ object Repository {
         val pts = ArrayList<Point>(arr.length())
         for (i in 0 until arr.length()) {
             val p = arr.getJSONObject(i)
-            pts.add(Point(p.getString("d"), p.getDouble("usd"), p.getDouble("fx"), p.getDouble("r24"), p.getDouble("r916")))
+            pts.add(Point(p.getString("d"), p.getDouble("usd"), p.getDouble("fx"), p.getDouble("r24"), p.getDouble("r916"),
+                open = p.optDouble("o", p.getDouble("r24")), high = p.optDouble("h", p.getDouble("r24")), low = p.optDouble("l", p.getDouble("r24"))))
         }
         return Snapshot(
             updated = o.getString("updated"),

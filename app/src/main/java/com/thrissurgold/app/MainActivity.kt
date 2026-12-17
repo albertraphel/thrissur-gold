@@ -210,10 +210,20 @@ private fun Tiles(s: Snapshot) {
 private fun Pill(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Text(
         text,
-        modifier.clip(RoundedCornerShape(50)).background(if (selected) GoldDark else Color(0xFFF3EAD3))
+        modifier.clip(RoundedCornerShape(50)).background(if (selected) GoldLight else Color(0xFF2A2E39))
             .clickable(onClick = onClick).padding(vertical = 10.dp),
         textAlign = TextAlign.Center, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-        color = if (selected) Color.White else Ink,
+        color = if (selected) Color(0xFF131722) else ChartText,
+    )
+}
+
+@Composable
+private fun Toggle(text: String, on: Boolean, color: Color, onClick: () -> Unit) {
+    Text(
+        (if (on) "✓ " else "") + text,
+        Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) color.copy(alpha = 0.25f) else Color(0xFF1E222D))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else ChartText,
     )
 }
 
@@ -222,16 +232,21 @@ private fun Legend(color: Color, text: String) {
     Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(8.dp))
-        Text(text, fontSize = 13.sp, color = Ink)
+        Text(text, fontSize = 13.sp, color = Color(0xFFD1D4DC))
     }
 }
 
 @Composable
 private fun ChartCard(s: Snapshot, closes: List<Double>) {
     var tab by remember { mutableIntStateOf(0) }
-    WhiteCard {
-        Text("Price chart", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Text("Pure (24K) gold, rupees per gram, no GST. Touch the chart to see a day's price.", fontSize = 13.sp, color = Soft)
+    var candleStyle by remember { mutableStateOf(true) }
+    var trend by remember { mutableStateOf(true) }
+    var average by remember { mutableStateOf(false) }
+    val white = Color(0xFFD1D4DC)
+
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(ChartBg).padding(16.dp)) {
+        Text("Price chart", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Pure (24K) gold, rupees per gram, no GST. Touch the chart to see a day's price.", fontSize = 13.sp, color = ChartText)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("30 days", tab == 0, Modifier.weight(1f)) { tab = 0 }
@@ -239,41 +254,63 @@ private fun ChartCard(s: Snapshot, closes: List<Double>) {
             Pill("Next 7 days", tab == 2, Modifier.weight(1f)) { tab = 2 }
         }
         Spacer(Modifier.height(10.dp))
-        val chartMod = Modifier.fillMaxWidth().height(260.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (tab != 1) Toggle(if (candleStyle) "Candles" else "Line", true, GoldLight) { candleStyle = !candleStyle }
+            Toggle("Trendline", trend, TrendBlue) { trend = !trend }
+            if (tab != 1) Toggle("20-day average", average, AvgOrange) { average = !average }
+        }
+        Spacer(Modifier.height(8.dp))
+        val chartMod = Modifier.fillMaxWidth().height(300.dp)
+        fun candlesOf(n: Int) = s.history.takeLast(n).map { Candle(it.date.substring(5), it.open, it.high, it.low, it.r24) }
         when (tab) {
-            0 -> {
-                val d = s.history.takeLast(30)
-                PriceChart(d.map { it.r24 }, d.map { it.date.substring(5) }, chartMod)
-            }
+            0 -> PriceChart(candlesOf(60).takeLast(30), chartMod, candleStyle, showTrend = trend, showAverage = average)
             1 -> {
                 val m = remember(s) { Analytics.monthly(s.history) }
-                PriceChart(m.map { it.second }, m.map { it.first }, chartMod)
-                Text("Each point is the average price of that month.", fontSize = 12.sp, color = Soft)
+                PriceChart(m.map { Candle(it.first, it.second, it.second, it.second, it.second) }, chartMod, false, showTrend = trend)
+                Text("Each point is the average price of that month.", fontSize = 12.sp, color = ChartText)
             }
             else -> {
-                val d = s.history.takeLast(45)
                 val fc = remember(s) { Analytics.forecast(closes, 7) }
-                val lv = remember(s) { Analytics.levels(closes) }
-                PriceChart(d.map { it.r24 }, d.map { it.date.substring(5) }, chartMod, fc, lv)
+                val lv = remember(s) {
+                    val h = s.history
+                    Analytics.levels(closes, 14, h.map { it.high }, h.map { it.low })
+                }
+                PriceChart(candlesOf(45), chartMod, candleStyle, fc, lv, trend, average)
                 Spacer(Modifier.height(6.dp))
-                Legend(GoldLight, "Gold line: price so far")
-                Legend(ForecastBlue, "Blue dotted line: where it may go in the next 7 days")
-                Legend(UpGreen, "Green line: price may stop falling here")
-                Legend(DownRed, "Red line: price may stop rising here")
+                Legend(CandleUp, "Green candle: price went up that day.  Red: went down")
+                if (trend) Legend(TrendBlue, "Blue line: the main direction of the price")
+                Legend(ForecastBlue, "Dotted line: where it may go in the next 7 days")
+                Legend(CandleUp, "Green dashed line: price may stop falling here (support)")
+                Legend(CandleDown, "Red dashed line: price may stop rising here (resistance)")
                 Spacer(Modifier.height(8.dp))
                 if (fc.isNotEmpty()) Text(
                     "In 7 days: about ${rupee(fc.last().value)} per gram (could be ${rupee(fc.last().low)} to ${rupee(fc.last().high)})",
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink,
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 )
                 Spacer(Modifier.height(6.dp))
-                val names = mapOf("R2" to "Strong red line (hard to rise above)", "R1" to "Red line (may stop rising)",
-                    "S1" to "Green line (may stop falling)", "S2" to "Strong green line (hard to fall below)")
+                val names = mapOf("R2" to "Strong resistance (hard to rise above)", "R1" to "Resistance (may stop rising)",
+                    "S1" to "Support (may stop falling)", "S2" to "Strong support (hard to fall below)")
                 lv.filter { it.kind != 0 }.forEach {
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                        Text(names[it.name] ?: it.name, Modifier.weight(1f), fontSize = 13.sp, color = Soft)
-                        Text(rupee(it.value), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (it.kind > 0) DownRed else UpGreen)
+                        Text(names[it.name] ?: it.name, Modifier.weight(1f), fontSize = 13.sp, color = white)
+                        Text(rupee(it.value), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (it.kind > 0) CandleDown else CandleUp)
                     }
                 }
+            }
+        }
+        if (trend) {
+            val t = Analytics.trendline(closes.takeLast(if (tab == 2) 45 else 30))
+            if (t != null && tab != 1) {
+                val perDay = t.slope
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    when {
+                        perDay > 0.0005 * closes.last() -> "Main direction: UP, about ${rupee(perDay)} more each day"
+                        perDay < -0.0005 * closes.last() -> "Main direction: DOWN, about ${rupee(-perDay)} less each day"
+                        else -> "Main direction: SIDEWAYS, price is staying about the same"
+                    },
+                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GoldBright,
+                )
             }
         }
     }

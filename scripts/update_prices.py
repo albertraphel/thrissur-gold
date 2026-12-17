@@ -41,12 +41,14 @@ def save(name, obj):
 
 
 def yahoo_series(symbol):
+    """Returns {date: (open, high, low, close)}."""
     j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=2y&interval=1d", ua=True)
     res = j["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
     out = {}
-    for ts, c in zip(res["timestamp"], res["indicators"]["quote"][0]["close"]):
-        if c:
-            out[datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")] = float(c)
+    for ts, o, h, l, c in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"]):
+        if c and o and h and l:
+            out[datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")] = (float(o), float(h), float(l), float(c))
     return out
 
 
@@ -54,15 +56,17 @@ def backfill():
     gold, fx = yahoo_series("GC=F"), yahoo_series("INR=X")
     rows, last_fx = [], None
     for d in sorted(gold):
-        last_fx = fx.get(d, last_fx)
+        last_fx = fx[d][3] if d in fx else last_fx
         if last_fx:
-            rows.append({"d": d, "usd": round(gold[d], 2), "fx": round(last_fx, 4)})
+            o, h, l, c = gold[d]
+            rows.append({"d": d, "usd": round(c, 2), "fx": round(last_fx, 4),
+                         "o": round(o, 2), "h": round(h, 2), "l": round(l, 2)})
     return rows
 
 
 def main():
     raw = load("raw_history.json", [])
-    if len(raw) < 30:
+    if len(raw) < 30 or any("h" not in r for r in raw[:5]):
         print("Backfilling history from Yahoo...")
         try:
             raw = backfill()
@@ -76,7 +80,12 @@ def main():
     today = ist.strftime("%Y-%m-%d")
 
     # today's point (overwritten through the day, last value = latest)
-    raw = [r for r in raw if r["d"] != today] + [{"d": today, "usd": round(usd, 2), "fx": round(fx, 4)}]
+    old = next((r for r in raw if r["d"] == today), {})
+    o = old.get("o", usd)
+    h = max(old.get("h", usd), usd)
+    l = min(old.get("l", usd), usd)
+    raw = [r for r in raw if r["d"] != today] + [
+        {"d": today, "usd": round(usd, 2), "fx": round(fx, 4), "o": round(o, 2), "h": round(h, 2), "l": round(l, 2)}]
     raw = sorted(raw, key=lambda r: r["d"])[-KEEP_DAYS:]
 
     # calibration: user types today's posted 916 rate once; factor is solved from it
@@ -95,8 +104,13 @@ def main():
 
     hist = []
     for r in raw:
-        r24 = r["usd"] / OZ * r["fx"] * factor
-        hist.append({"d": r["d"], "usd": r["usd"], "fx": r["fx"], "r24": round(r24, 2), "r916": round(r24 * 0.916, 2)})
+        k = r["fx"] * factor / OZ
+        c24 = r["usd"] * k
+        hist.append({
+            "d": r["d"], "usd": r["usd"], "fx": r["fx"], "r24": round(c24, 2), "r916": round(c24 * 0.916, 2),
+            "o": round(r.get("o", r["usd"]) * k, 2), "h": round(r.get("h", r["usd"]) * k, 2),
+            "l": round(r.get("l", r["usd"]) * k, 2),
+        })
 
     save("raw_history.json", raw)
     save("prices.json", {

@@ -3,7 +3,17 @@ package com.thrissurgold.app
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-data class Point(val date: String, val usd: Double, val fx: Double, val r24: Double, val r916: Double)
+data class Point(
+    val date: String, val usd: Double, val fx: Double, val r24: Double, val r916: Double,
+    val open: Double = r24, val high: Double = r24, val low: Double = r24,
+)
+
+data class Candle(val label: String, val open: Double, val high: Double, val low: Double, val close: Double)
+
+/** Straight-line trend (least squares). at(i) is the trend value at index i; sigma is the spread around it. */
+data class Trend(val slope: Double, val intercept: Double, val sigma: Double) {
+    fun at(i: Double) = intercept + slope * i
+}
 
 data class Snapshot(
     val updated: String,
@@ -56,11 +66,11 @@ object Analytics {
     }
 
     /** Classic pivot points from the last [window] closes, plus the period high and low. */
-    fun levels(values: List<Double>, window: Int = 14): List<Level> {
+    fun levels(values: List<Double>, window: Int = 14, highs: List<Double> = values, lows: List<Double> = values): List<Level> {
         val w = values.takeLast(window)
         if (w.size < 3) return emptyList()
-        val h = w.max()
-        val l = w.min()
+        val h = highs.takeLast(window).max()
+        val l = lows.takeLast(window).min()
         val c = w.last()
         val p = (h + l + c) / 3
         return listOf(
@@ -79,6 +89,27 @@ object Analytics {
             val m = k.substring(5, 7).toInt() - 1
             "${MONTHS[m]} ${k.substring(2, 4)}" to v.average()
         }
+    }
+
+    fun trendline(values: List<Double>): Trend? {
+        val n = values.size
+        if (n < 5) return null
+        val mx = (n - 1) / 2.0
+        val my = values.average()
+        var sxy = 0.0
+        var sxx = 0.0
+        for (i in 0 until n) {
+            sxy += (i - mx) * (values[i] - my)
+            sxx += (i - mx) * (i - mx)
+        }
+        val slope = sxy / sxx
+        val intercept = my - slope * mx
+        var ss = 0.0
+        for (i in 0 until n) {
+            val r = values[i] - (intercept + slope * i)
+            ss += r * r
+        }
+        return Trend(slope, intercept, sqrt(ss / n))
     }
 
     fun sma(values: List<Double>, n: Int): Double? = if (values.size < n) null else values.takeLast(n).average()

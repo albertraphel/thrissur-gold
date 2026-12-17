@@ -61,4 +61,18 @@ class AnalyticsTest {
         }
         assertEquals(Action.HOLD, Analytics.signal(List(40) { 100.0 }).action)
     }
+
+    @Test fun trendlineOfStraightLine() {
+        val t = Analytics.trendline(rising)!!
+        assertEquals(1.0, t.slope, 1e-9)
+        assertEquals(100.0, t.at(0.0), 1e-9)
+        assertEquals(0.0, t.sigma, 1e-9)
+    }
+
+    @Test fun levelsUseHighsAndLows() {
+        val closes = List(20) { 100.0 }
+        val l = Analytics.levels(closes, 14, highs = List(20) { 110.0 }, lows = List(20) { 90.0 }).associateBy { it.name }
+        assertTrue(l.getValue("R2").value > 110.0)
+        assertTrue(l.getValue("S2").value < 90.0)
+    }
 }
