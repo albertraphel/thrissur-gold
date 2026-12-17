@@ -28,7 +28,7 @@ data class Forecast(val day: Int, val value: Double, val low: Double, val high: 
 
 enum class Action { BUY, HOLD, SELL }
 
-data class Reason(val text: String, val score: Int)
+data class Reason(val text: String, val ml: String, val score: Int)
 
 data class Signal(val action: Action, val score: Int, val reasons: List<Reason>)
 
@@ -141,31 +141,31 @@ object Analytics {
      */
     fun signal(values: List<Double>): Signal {
         val w = values.takeLast(30)
-        if (w.size < 15) return Signal(Action.HOLD, 0, listOf(Reason("Not enough price history yet", 0)))
+        if (w.size < 15) return Signal(Action.HOLD, 0, listOf(Reason("Not enough price history yet", "ആവശ്യത്തിന് വില വിവരം ഇതുവരെ ലഭ്യമല്ല", 0)))
         val reasons = mutableListOf<Reason>()
 
         val lo = w.min()
         val hi = w.max()
         val pos = if (hi > lo) (w.last() - lo) / (hi - lo) else 0.5
         reasons += when {
-            pos <= 0.33 -> Reason("Price is low compared to the last month", 1)
-            pos >= 0.67 -> Reason("Price is high compared to the last month", -1)
-            else -> Reason("Price is in the middle of last month's range", 0)
+            pos <= 0.33 -> Reason("Price is low compared to the last month", "കഴിഞ്ഞ ഒരു മാസത്തെ അപേക്ഷിച്ച് വില കുറവാണ്", 1)
+            pos >= 0.67 -> Reason("Price is high compared to the last month", "കഴിഞ്ഞ ഒരു മാസത്തെ അപേക്ഷിച്ച് വില കൂടുതലാണ്", -1)
+            else -> Reason("Price is in the middle of last month's range", "വില കഴിഞ്ഞ മാസത്തെ ശരാശരി നിലയിലാണ്", 0)
         }
 
         val r = rsi(values)
         reasons += when {
-            r != null && r < 35 -> Reason("Price fell quickly in the last 2 weeks, it may bounce back", 1)
-            r != null && r > 65 -> Reason("Price rose quickly in the last 2 weeks, it may cool down", -1)
-            else -> Reason("Price moved steadily in the last 2 weeks", 0)
+            r != null && r < 35 -> Reason("Price fell quickly in the last 2 weeks, it may bounce back", "കഴിഞ്ഞ 2 ആഴ്ചയിൽ വില പെട്ടെന്ന് കുറഞ്ഞു, തിരിച്ചു കയറാൻ സാധ്യതയുണ്ട്", 1)
+            r != null && r > 65 -> Reason("Price rose quickly in the last 2 weeks, it may cool down", "കഴിഞ്ഞ 2 ആഴ്ചയിൽ വില പെട്ടെന്ന് കൂടി, ഇനി കുറയാൻ സാധ്യതയുണ്ട്", -1)
+            else -> Reason("Price moved steadily in the last 2 weeks", "കഴിഞ്ഞ 2 ആഴ്ചയിൽ വില സാവധാനം മാത്രമാണ് മാറിയത്", 0)
         }
 
         val fc = forecast(values, 7)
         val change = if (fc.isEmpty()) 0.0 else (fc.last().value - values.last()) / values.last()
         reasons += when {
-            change > 0.01 -> Reason("Our estimate: price may go up next week", 1)
-            change < -0.01 -> Reason("Our estimate: price may go down next week", -1)
-            else -> Reason("Our estimate: price may stay about the same next week", 0)
+            change > 0.01 -> Reason("Our estimate: price may go up next week", "ഞങ്ങളുടെ കണക്കുകൂട്ടൽ: അടുത്ത ആഴ്ച വില കൂടാൻ സാധ്യത", 1)
+            change < -0.01 -> Reason("Our estimate: price may go down next week", "ഞങ്ങളുടെ കണക്കുകൂട്ടൽ: അടുത്ത ആഴ്ച വില കുറയാൻ സാധ്യത", -1)
+            else -> Reason("Our estimate: price may stay about the same next week", "ഞങ്ങളുടെ കണക്കുകൂട്ടൽ: അടുത്ത ആഴ്ച വില ഏകദേശം ഇതുപോലെ തുടരാം", 0)
         }
 
         val total = reasons.sumOf { it.score }

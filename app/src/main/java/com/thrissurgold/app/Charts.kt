@@ -59,6 +59,7 @@ fun PriceChart(
     showTrend: Boolean = false,
     showAverage: Boolean = false,
 ) {
+    val ml = LocalMl.current
     val measurer = rememberTextMeasurer()
     val axis = TextStyle(fontSize = 11.sp, color = ChartText)
     val dash = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
@@ -109,7 +110,7 @@ fun PriceChart(
             drawText(t, topLeft = Offset(plotRight + 8.dp.toPx(), yy - t.size.height / 2f))
         }
         for (i in listOf(0, total / 3, 2 * total / 3, total - 1).distinct()) {
-            val text = if (i < n) candles[i].label else "+${i - n + 1}d"
+            val text = if (i < n) candles[i].label else if (ml) "+${i - n + 1} ദി." else "+${i - n + 1}d"
             val t = measurer.measure(text, axis)
             val tx = (x(i) - t.size.width / 2f).coerceIn(0f, plotRight - t.size.width)
             drawText(t, topLeft = Offset(tx, size.height - t.size.height))
@@ -123,7 +124,7 @@ fun PriceChart(
                 val yy = y(l.value)
                 drawLine(c.copy(alpha = 0.9f), Offset(leftPx, yy), Offset(plotRight, yy), strokeWidth = 3f, pathEffect = dash)
                 val t = measurer.measure(
-                    (if (l.kind > 0) "Resistance " else "Support ") + "%,.0f".format(l.value),
+                    (if (l.kind > 0) (if (ml) "റെസിസ്റ്റൻസ് " else "Resistance ") else (if (ml) "സപ്പോർട്ട് " else "Support ")) + "%,.0f".format(l.value),
                     TextStyle(fontSize = 11.sp, color = c, fontWeight = FontWeight.Bold),
                 )
                 drawText(t, topLeft = Offset(leftPx + 6.dp.toPx(), yy - t.size.height - 1.dp.toPx()))
@@ -215,7 +216,7 @@ fun PriceChart(
         selected?.let { i ->
             val isFc = i >= n
             val v = if (isFc) forecast[i - n].value else candles[i].close
-            val label = if (isFc) "+${i - n + 1} day (estimate)" else candles[i].label
+            val label = if (isFc) (if (ml) "+${i - n + 1} ദിവസം (കണക്ക്)" else "+${i - n + 1} day (estimate)") else candles[i].label
             drawLine(ChartText.copy(alpha = 0.6f), Offset(x(i), top), Offset(x(i), top + h), strokeWidth = 1.5f, pathEffect = dash)
             drawCircle(Color.White, 9f, Offset(x(i), y(v)))
             val t = measurer.measure("$label   ₹%,.0f".format(v), TextStyle(fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold))
