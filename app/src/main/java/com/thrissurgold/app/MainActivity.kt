@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val GST = 1.03
-private val inr: NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }
+private val inr: NumberFormat = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply { maximumFractionDigits = 0 }
 private fun rupee(v: Double) = inr.format(v)
 private fun dollar(v: Double) = "$" + "%,.2f".format(v)
 
